@@ -208,6 +208,20 @@ class TestLogsShow:
         assert all(line in log_lines for line in lines_present)
         assert all(line not in log_lines for line in lines_not_present)
 
+    @pytest.mark.usefixtures("project")
+    @pytest.mark.parametrize("value", ("0", "-1", "-100"))
+    def test_tail_rejects_non_positive(
+        self,
+        cli_runner: MeltanoCliRunner,
+        value: str,
+    ):
+        """--tail must be a positive integer; 0 and negatives are rejected."""
+        result = cli_runner.invoke(
+            cli,
+            ["logs", "show", "fake-id", "--tail", value],
+        )
+        assert result.exit_code == 2
+
     def test_no_logs_found(
         self,
         session: Session,

@@ -189,7 +189,7 @@ def list_logs(
 @click.option(
     "--tail",
     "-n",
-    type=int,
+    type=click.IntRange(min=1),
     help="Show last N lines of the log.",
 )
 @click.option(
