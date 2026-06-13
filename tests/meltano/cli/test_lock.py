@@ -134,4 +134,49 @@ class TestLock:
         result = cli_runner.invoke(cli, ["lock", "not-a-plugin"])
         assert result.exit_code == 1
         assert isinstance(result.exception, CliError)
-        assert "No matching plugin(s) found" in str(result.exception)
+        assert "Unknown plugin(s): not-a-plugin" in str(result.exception)
+
+    @pytest.mark.usefixtures("tap", "target")
+    def test_lock_some_plugins_not_found(self, cli_runner: CliRunner) -> None:
+        result = cli_runner.invoke(cli, ["lock", "tap-mock", "not-a-plugin"])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        msg = str(result.exception)
+        assert "not-a-plugin" in msg
+        assert "tap-mock" not in msg
+
+    def test_lock_multiple_plugins_not_found(self, cli_runner: CliRunner) -> None:
+        result = cli_runner.invoke(cli, ["lock", "not-a-plugin", "also-not-real"])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        msg = str(result.exception)
+        assert "also-not-real" in msg
+        assert "not-a-plugin" in msg
+
+    @pytest.mark.usefixtures("tap")
+    def test_lock_plugin_type_filter_unmatched(
+        self,
+        cli_runner: CliRunner,
+    ) -> None:
+        result = cli_runner.invoke(
+            cli,
+            ["lock", "--plugin-type", "loader", "tap-mock"],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert "tap-mock" in str(result.exception)
+
+    @pytest.mark.usefixtures("tap", "target")
+    def test_lock_plugin_type_filter_mixed_unmatched(
+        self,
+        cli_runner: CliRunner,
+    ) -> None:
+        result = cli_runner.invoke(
+            cli,
+            ["lock", "--plugin-type", "extractor", "tap-mock", "not-a-plugin"],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        msg = str(result.exception)
+        assert "not-a-plugin" in msg
+        assert "tap-mock" not in msg

@@ -68,6 +68,13 @@ def lock(
     if plugin_type is not None:
         plugins = [plugin for plugin in plugins if plugin.type == plugin_type]
 
+    if plugin_name:
+        matched_names = {p.name for p in plugins}
+        unmatched = sorted(name for name in plugin_name if name not in matched_names)
+        if unmatched:
+            tracker.track_command_event(CliEvent.aborted)
+            raise CliError(f"Unknown plugin(s): {', '.join(unmatched)}")
+
     tracked_plugins: list[tuple[PluginRef, str | None]] = []
 
     if not plugins:
