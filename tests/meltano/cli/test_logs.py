@@ -178,6 +178,59 @@ class TestLogsShow:
         run_ids = [run["log_id"] for run in data["runs"]]
         assert str(job.run_id) in run_ids
 
+    def test_list_runs_json_has_log_true(
+        self,
+        session: Session,
+        cli_runner: MeltanoCliRunner,
+        job_factory: JobFactory,
+    ):
+        """Test that has_log is true when the log file exists."""
+        job = job_factory.create(session)
+
+        with mock.patch(
+            "meltano.cli.logs.project_engine",
+            return_value=(None, lambda: session),
+        ):
+            result = cli_runner.invoke(
+                cli,
+                ["logs", "list", "--format", "json"],
+            )
+
+        assert result.exit_code == 0
+        data = json.loads(result.stdout)
+        run = next(r for r in data["runs"] if r["log_id"] == str(job.run_id))
+        assert run["has_log"] is True
+
+    def test_list_runs_json_has_log_false(
+        self,
+        session: Session,
+        cli_runner: MeltanoCliRunner,
+    ):
+        """Test that has_log is false when the log file is missing."""
+        now = datetime.now(timezone.utc)
+        job = Job(
+            job_name="tap-missing-log",
+            state=State.SUCCESS,
+            run_id=str(uuid.uuid4()),
+            started_at=now,
+            ended_at=now + timedelta(seconds=10),
+        )
+        job.save(session)
+
+        with mock.patch(
+            "meltano.cli.logs.project_engine",
+            return_value=(None, lambda: session),
+        ):
+            result = cli_runner.invoke(
+                cli,
+                ["logs", "list", "--format", "json"],
+            )
+
+        assert result.exit_code == 0
+        data = json.loads(result.stdout)
+        run = next(r for r in data["runs"] if r["log_id"] == str(job.run_id))
+        assert run["has_log"] is False
+
     @pytest.mark.parametrize("tail", (5, 100, 200))
     def test_tail_option(
         self,

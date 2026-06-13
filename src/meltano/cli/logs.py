@@ -103,22 +103,25 @@ def list_logs(
             return
 
         if output_format == "json":
-            runs = [
-                {
-                    "log_id": str(job.run_id),
-                    "job_name": job.job_name,
-                    "state": job.state.name,
-                    "started_at": job.started_at.isoformat(),
-                    "ended_at": job.ended_at.isoformat() if job.ended_at else None,
-                    "duration_seconds": (
-                        (job.ended_at - job.started_at).total_seconds()
-                        if job.ended_at is not None
-                        else None
-                    ),
-                    "trigger": job.trigger,
-                }
-                for job in jobs
-            ]
+            runs = []
+            for job in jobs:
+                log_path = job_logging_service.get_job_log_path(job)
+                runs.append(
+                    {
+                        "log_id": str(job.run_id),
+                        "job_name": job.job_name,
+                        "state": job.state.name,
+                        "started_at": job.started_at.isoformat(),
+                        "ended_at": job.ended_at.isoformat() if job.ended_at else None,
+                        "duration_seconds": (
+                            (job.ended_at - job.started_at).total_seconds()
+                            if job.ended_at is not None
+                            else None
+                        ),
+                        "trigger": job.trigger,
+                        "has_log": log_path.exists(),
+                    }
+                )
             click.echo(json.dumps({"runs": runs, "total": len(runs)}, indent=2))
         else:
             table = Table(
