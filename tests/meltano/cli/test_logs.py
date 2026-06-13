@@ -208,6 +208,29 @@ class TestLogsShow:
         assert all(line in log_lines for line in lines_present)
         assert all(line not in log_lines for line in lines_not_present)
 
+    @pytest.mark.parametrize("invalid_tail", ("0", "-1", "-10"))
+    def test_tail_rejects_non_positive(
+        self,
+        session: Session,
+        cli_runner: MeltanoCliRunner,
+        job_factory: JobFactory,
+        invalid_tail: str,
+    ):
+        """Test that --tail rejects 0 and negative values."""
+        job = job_factory.create(session, log_content="Some log content")
+
+        with mock.patch(
+            "meltano.cli.logs.project_engine",
+            return_value=(None, lambda: session),
+        ):
+            result = cli_runner.invoke(
+                cli,
+                ["logs", "show", str(job.run_id), "--tail", invalid_tail],
+            )
+
+        assert result.exit_code != 0
+        assert "is not in the range x>=1" in result.stderr
+
     def test_no_logs_found(
         self,
         session: Session,
