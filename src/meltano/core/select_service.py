@@ -139,7 +139,7 @@ class SelectService:  # noqa: D101
         patterns = plugin.extras.get("select", [])
         if remove:
             patterns.remove(pattern)
-        else:
+        elif pattern not in patterns:
             patterns.append(pattern)
 
         plugin.extras["select"] = patterns

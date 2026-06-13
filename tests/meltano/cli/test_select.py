@@ -152,6 +152,93 @@ class TestCliSelect:
         # The config command shows resolved config, so _select will be ["*.*"]
         assert json_config["_select"] == ["*.*"]
 
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
+    def test_select_idempotent(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # add the same pattern twice
+        for _ in range(2):
+            result = cli_runner.invoke(
+                cli,
+                [*environment_flag, "select", tap.name, "users", "id"],
+            )
+            assert_cli_runner(result)
+        # verify pattern appears only once
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "print", "--extras", tap.name],
+        )
+        assert_cli_runner(result)
+        json_config = json.loads(result.stdout)
+        assert json_config["_select"].count("users.id") == 1
+
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
+    def test_rm_only_removes_matching_pattern(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # add include and exclude patterns for the same entity
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "users", "id"],
+        )
+        assert_cli_runner(result)
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "--exclude", "users", "id"],
+        )
+        assert_cli_runner(result)
+        # remove only the include pattern
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "--rm", "users", "id"],
+        )
+        assert_cli_runner(result)
+        # verify include removed, exclude preserved
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "print", "--extras", tap.name],
+        )
+        assert_cli_runner(result)
+        json_config = json.loads(result.stdout)
+        assert "users.id" not in json_config["_select"]
+        assert "!users.id" in json_config["_select"]
+
     @pytest.mark.usefixtures("project")
     def test_select_list(
         self,
