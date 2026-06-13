@@ -3,6 +3,7 @@ from __future__ import annotations  # noqa: D100
 import json
 import typing as t
 
+from meltano.core.error import MeltanoError
 from meltano.core.plugin import PluginType
 from meltano.core.plugin.error import PluginExecutionError
 from meltano.core.plugin.settings_service import PluginSettingsService
@@ -138,7 +139,13 @@ class SelectService:  # noqa: D101
         """Update the plugin's select patterns."""
         patterns = plugin.extras.get("select", [])
         if remove:
-            patterns.remove(pattern)
+            try:
+                patterns.remove(pattern)
+            except ValueError:
+                raise MeltanoError(
+                    reason=f"Select pattern '{pattern}' not found in extractor '{self._extractor.name}'",
+                    instruction="Use `meltano select --list` to view current select patterns",
+                ) from None
         else:
             patterns.append(pattern)
 
