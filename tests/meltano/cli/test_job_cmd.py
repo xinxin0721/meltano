@@ -156,6 +156,106 @@ class TestCliJob:
             assert task_sets.name == "job-set-mock"
             assert task_sets.tasks == ["tap2-mock target2-mock"]
 
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_set_invalid_yaml(self, cli_runner, task_sets_service) -> None:
+        """Setting a job with unparseable YAML should return a CliError."""
+        with (
+            mock.patch(
+                "meltano.cli.job.TaskSetsService",
+                return_value=task_sets_service,
+            ),
+            mock.patch("meltano.cli.job._validate_tasks", return_value=True),
+        ):
+            # Create a job first
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "add",
+                    "job-set-yaml",
+                    "--tasks",
+                    "'tap-mock target-mock'",
+                ],
+            )
+            assert_cli_runner(res)
+
+            # Attempt to set with invalid YAML
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "set",
+                    "job-set-yaml",
+                    "--tasks",
+                    "['tap-mock target-mock'",
+                ],
+                catch_exceptions=True,
+            )
+            assert res.exit_code == 1
+            assert "Failed to parse yaml" in str(res.exception)
+            assert "job-set-yaml" in str(res.exception)
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_set_invalid_schema(self, cli_runner, task_sets_service) -> None:
+        """Setting a job with schema-invalid tasks should return a CliError."""
+        with (
+            mock.patch(
+                "meltano.cli.job.TaskSetsService",
+                return_value=task_sets_service,
+            ),
+            mock.patch("meltano.cli.job._validate_tasks", return_value=True),
+        ):
+            # Create a job first
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "add",
+                    "job-set-schema",
+                    "--tasks",
+                    "'tap-mock target-mock'",
+                ],
+            )
+            assert_cli_runner(res)
+
+            # Attempt to set with schema-invalid tasks (integer element)
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "set",
+                    "job-set-schema",
+                    "--tasks",
+                    '["tap-mock target-mock", 5]',
+                ],
+                catch_exceptions=True,
+            )
+            assert res.exit_code == 1
+            assert "Failed to validate task schema" in str(res.exception)
+            assert "job-set-schema" in str(res.exception)
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_set_not_found(self, cli_runner, task_sets_service) -> None:
+        """Setting a non-existent job should print a not-found message."""
+        with (
+            mock.patch(
+                "meltano.cli.job.TaskSetsService",
+                return_value=task_sets_service,
+            ),
+            mock.patch("meltano.cli.job._validate_tasks", return_value=True),
+        ):
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "set",
+                    "job-does-not-exist",
+                    "--tasks",
+                    "'tap-mock target-mock'",
+                ],
+            )
+            assert "Job 'job-does-not-exist' does not exist." in res.output
+
     @pytest.mark.order(after="test_job_add")
     @pytest.mark.usefixtures("session", "project")
     def test_job_remove(self, cli_runner, task_sets_service) -> None:

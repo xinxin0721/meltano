@@ -246,7 +246,11 @@ def set_cmd(ctx, job_name: str, raw_tasks: str) -> None:  # noqa: ANN001
     project: Project = ctx.obj["project"]
     task_sets_service: TaskSetsService = ctx.obj["task_sets_service"]
 
-    task_sets = tasks_from_yaml_str(job_name, raw_tasks)
+    try:
+        task_sets = tasks_from_yaml_str(job_name, raw_tasks)
+    except InvalidTasksError as yerr:
+        tracker.track_command_event(CliEvent.aborted)
+        raise CliError(yerr) from yerr
 
     try:
         _validate_tasks(project, task_sets, ctx)
