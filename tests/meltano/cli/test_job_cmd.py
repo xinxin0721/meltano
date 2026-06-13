@@ -231,3 +231,85 @@ class TestCliJob:
             output = json.loads(res.stdout)
             assert output["job_name"] == "job-list-mock"
             assert output["tasks"] == ["tap-mock target-mock"]
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_list_json_all(self, cli_runner, task_sets_service) -> None:
+        """List all jobs as JSON (no job name) returns {"jobs": [...]}."""
+        with (
+            mock.patch(
+                "meltano.cli.job.TaskSetsService",
+                return_value=task_sets_service,
+            ),
+            mock.patch("meltano.cli.job._validate_tasks", return_value=True),
+        ):
+            # 创建两个 job
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "add",
+                    "job-json-all-1",
+                    "--tasks",
+                    "'tap-mock target-mock'",
+                ],
+            )
+            assert_cli_runner(res)
+
+            res = cli_runner.invoke(
+                cli,
+                [
+                    "job",
+                    "add",
+                    "job-json-all-2",
+                    "--tasks",
+                    "'tap-mock2 target-mock2'",
+                ],
+            )
+            assert_cli_runner(res)
+
+            # 不带 job 名称调用 job list --format=json
+            res = cli_runner.invoke(cli, ["job", "list", "--format=json"])
+            assert_cli_runner(res)
+
+            output = json.loads(res.stdout)
+
+            # 顶层结构必须是 {"jobs": [...]}
+            assert "jobs" in output
+            assert isinstance(output["jobs"], list)
+            assert len(output["jobs"]) >= 2
+
+            # 每个 job 都必须包含 job_name 和 tasks 字段
+            for job in output["jobs"]:
+                assert "job_name" in job
+                assert "tasks" in job
+
+            # 两个新建的 job 都必须出现在列表中
+            job_names = [j["job_name"] for j in output["jobs"]]
+            assert "job-json-all-1" in job_names
+            assert "job-json-all-2" in job_names
+
+            job1 = next(j for j in output["jobs"] if j["job_name"] == "job-json-all-1")
+            assert job1["tasks"] == ["tap-mock target-mock"]
+
+            job2 = next(j for j in output["jobs"] if j["job_name"] == "job-json-all-2")
+            assert job2["tasks"] == ["tap-mock2 target-mock2"]
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_list_nonexistent_job(self, cli_runner, task_sets_service) -> None:
+        """Listing a nonexistent job prints a yellow warning, no JSON."""
+        with mock.patch(
+            "meltano.cli.job.TaskSetsService",
+            return_value=task_sets_service,
+        ):
+            res = cli_runner.invoke(
+                cli,
+                ["job", "list", "nonexistent-job"],
+            )
+            assert_cli_runner(res)
+
+            # 必须输出 "Job '...' does not exist." 提示信息
+            assert "Job 'nonexistent-job' does not exist." in res.output
+
+            # 输出中不能包含任何 JSON 结构字符
+            assert "{" not in res.output
+            assert "}" not in res.output
