@@ -1,5 +1,6 @@
 from __future__ import annotations  # noqa: D100
 
+import contextlib
 import json
 import typing as t
 
@@ -135,11 +136,18 @@ class SelectService:  # noqa: D101
         *,
         remove: bool = False,
     ) -> None:
-        """Update the plugin's select patterns."""
+        """Update the plugin's select patterns.
+
+        Adding a pattern is idempotent: the same pattern is only stored once
+        and existing order is preserved. Removing a pattern only deletes the
+        exact match (e.g. ``users.id``) without affecting other patterns such
+        as ``!users.id``.
+        """
         patterns = plugin.extras.get("select", [])
         if remove:
-            patterns.remove(pattern)
-        else:
+            with contextlib.suppress(ValueError):
+                patterns.remove(pattern)
+        elif pattern not in patterns:
             patterns.append(pattern)
 
         plugin.extras["select"] = patterns

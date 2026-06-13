@@ -82,6 +82,107 @@ class TestCliSelect:
         ),
     )
     @pytest.mark.usefixtures("project")
+    def test_select_add_idempotent(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # add the same pattern twice
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "users", "id"],
+        )
+        assert_cli_runner(result)
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "users", "id"],
+        )
+        assert_cli_runner(result)
+        # verify the pattern only appears once
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "print", "--extras", tap.name],
+        )
+        assert_cli_runner(result)
+        json_config = json.loads(result.stdout)
+        assert json_config["_select"].count("users.id") == 1
+
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
+    def test_select_remove_exact_match(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # add include pattern
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "users", "id"],
+        )
+        assert_cli_runner(result)
+        # add exclude pattern for the same stream.property
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "--exclude", "users", "id"],
+        )
+        assert_cli_runner(result)
+        # verify both patterns exist
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "print", "--extras", tap.name],
+        )
+        assert_cli_runner(result)
+        json_config = json.loads(result.stdout)
+        assert "users.id" in json_config["_select"]
+        assert "!users.id" in json_config["_select"]
+        # remove only the include pattern
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "--rm", "users", "id"],
+        )
+        assert_cli_runner(result)
+        # verify: users.id removed, !users.id preserved
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "print", "--extras", tap.name],
+        )
+        assert_cli_runner(result)
+        json_config = json.loads(result.stdout)
+        assert "users.id" not in json_config["_select"]
+        assert "!users.id" in json_config["_select"]
+
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
     def test_clear_select_patterns(
         self,
         cli_runner: MeltanoCliRunner,
