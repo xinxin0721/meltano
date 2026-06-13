@@ -231,3 +231,52 @@ class TestCliJob:
             output = json.loads(res.stdout)
             assert output["job_name"] == "job-list-mock"
             assert output["tasks"] == ["tap-mock target-mock"]
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_list_json_all(self, cli_runner, task_sets_service) -> None:
+        with (
+            mock.patch(
+                "meltano.cli.job.TaskSetsService",
+                return_value=task_sets_service,
+            ),
+            mock.patch("meltano.cli.job._validate_tasks", return_value=True),
+        ):
+            cli_runner.invoke(
+                cli,
+                ["job", "add", "job-json-all-1", "--tasks", "'tap-a target-a'"],
+            )
+            cli_runner.invoke(
+                cli,
+                ["job", "add", "job-json-all-2", "--tasks", "'tap-b target-b'"],
+            )
+
+            res = cli_runner.invoke(
+                cli,
+                ["job", "list", "--format=json"],
+            )
+            assert_cli_runner(res)
+            output = json.loads(res.stdout)
+            assert "jobs" in output
+            jobs = output["jobs"]
+            jobs_by_name = {j["job_name"]: j for j in jobs}
+            assert "job-json-all-1" in jobs_by_name
+            assert "job-json-all-2" in jobs_by_name
+            for job_entry in jobs_by_name.values():
+                assert "job_name" in job_entry
+                assert "tasks" in job_entry
+            assert jobs_by_name["job-json-all-1"]["tasks"] == ["tap-a target-a"]
+            assert jobs_by_name["job-json-all-2"]["tasks"] == ["tap-b target-b"]
+
+    @pytest.mark.usefixtures("session", "project")
+    def test_job_list_nonexistent_job(self, cli_runner, task_sets_service) -> None:
+        with mock.patch(
+            "meltano.cli.job.TaskSetsService",
+            return_value=task_sets_service,
+        ):
+            res = cli_runner.invoke(
+                cli,
+                ["job", "list", "--format=json", "nonexistent-job"],
+            )
+            assert "Job 'nonexistent-job' does not exist." in res.output
+            with pytest.raises(json.JSONDecodeError):
+                json.loads(res.output)
