@@ -7,7 +7,7 @@ import pytest
 
 from meltano.core.plugin.singer.catalog import SelectedNode, SelectionType
 from meltano.core.plugin.singer.tap import SingerTap
-from meltano.core.select_service import SelectService
+from meltano.core.select_service import SelectError, SelectService
 
 if t.TYPE_CHECKING:
     from sqlalchemy.orm.session import Session
@@ -121,3 +121,37 @@ def test_select_service_clear(project: Project) -> None:
 
     # Verify all custom patterns were removed and we're back to default
     assert service.current_select == ["*.*"]
+
+
+@pytest.mark.usefixtures("tap")
+def test_select_service_remove_nonexistent_pattern(project: Project) -> None:
+    extractor = "tap-mock"
+    service = SelectService(project, extractor)
+
+    # Verify the pattern doesn't exist initially
+    assert "users.email" not in service.current_select
+
+    # Removing a non-existent pattern should raise SelectError
+    with pytest.raises(SelectError) as exc_info:
+        service.update("users", "email", exclude=False, remove=True)
+
+    error_str = str(exc_info.value)
+    assert "users.email" in error_str
+    assert "tap-mock" in error_str
+
+
+@pytest.mark.usefixtures("tap")
+def test_select_service_remove_nonexistent_exclude_pattern(project: Project) -> None:
+    extractor = "tap-mock"
+    service = SelectService(project, extractor)
+
+    # Verify the exclude pattern doesn't exist initially
+    assert "!posts.secret" not in service.current_select
+
+    # Removing a non-existent exclude pattern should raise SelectError
+    with pytest.raises(SelectError) as exc_info:
+        service.update("posts", "secret", exclude=True, remove=True)
+
+    error_str = str(exc_info.value)
+    assert "!posts.secret" in error_str
+    assert "tap-mock" in error_str

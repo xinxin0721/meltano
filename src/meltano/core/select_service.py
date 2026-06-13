@@ -3,11 +3,17 @@ from __future__ import annotations  # noqa: D100
 import json
 import typing as t
 
+from meltano.core.error import MeltanoError
 from meltano.core.plugin import PluginType
 from meltano.core.plugin.error import PluginExecutionError
 from meltano.core.plugin.settings_service import PluginSettingsService
 from meltano.core.plugin.singer.catalog import ListSelectedExecutor
 from meltano.core.plugin_invoker import invoker_factory
+
+
+class SelectError(MeltanoError):
+    """Error raised when a select pattern operation fails."""
+
 
 if t.TYPE_CHECKING:
     from sqlalchemy.orm.session import Session
@@ -138,6 +144,18 @@ class SelectService:  # noqa: D101
         """Update the plugin's select patterns."""
         patterns = plugin.extras.get("select", [])
         if remove:
+            if pattern not in patterns:
+                raise SelectError(
+                    reason=(
+                        f"Pattern '{pattern}' not found in select patterns "
+                        f"of extractor '{self._extractor.name}'"
+                    ),
+                    instruction=(
+                        "Use `meltano select "
+                        f"{self._extractor.name} --list` "
+                        "to see the current select patterns"
+                    ),
+                )
             patterns.remove(pattern)
         else:
             patterns.append(pattern)

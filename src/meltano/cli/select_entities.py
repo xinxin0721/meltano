@@ -14,7 +14,7 @@ from meltano.core.db import project_engine
 from meltano.core.plugin.error import PluginExecutionError
 from meltano.core.plugin.singer.catalog import SelectionType, SelectPattern
 from meltano.core.plugin_install_service import PluginInstallReason
-from meltano.core.select_service import SelectService
+from meltano.core.select_service import SelectError, SelectService
 from meltano.core.utils import run_async
 
 if t.TYPE_CHECKING:
@@ -147,6 +147,8 @@ async def select(
                 exclude=exclude,
                 remove=remove,
             )
+    except SelectError as err:
+        raise CliError(str(err)) from err  # noqa: EM102, TRY003
     except PluginExecutionError as err:
         raise CliError(f"Cannot list the selected properties: {err}") from err  # noqa: EM102, TRY003
 

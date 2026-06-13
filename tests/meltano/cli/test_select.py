@@ -15,7 +15,7 @@ from meltano.core.plugin.singer.catalog import (
     SelectedNode,
     SelectionType,
 )
-from meltano.core.select_service import SelectService
+from meltano.core.select_service import SelectError, SelectService
 
 if t.TYPE_CHECKING:
     from fixtures.cli import MeltanoCliRunner
@@ -73,6 +73,80 @@ class TestCliSelect:
         assert_cli_runner(result)
         json_config = json.loads(result.stdout)
         assert "mock.*" not in json_config["_select"]
+
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
+    def test_remove_nonexistent_select_pattern(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # first, reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # attempt to remove a pattern that doesn't exist
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "select", tap.name, "--rm", "users", "email"],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert isinstance(result.exception.__cause__, SelectError)
+        assert "users.email" in str(result.exception)
+        assert tap.name in str(result.exception)
+
+    @pytest.mark.parametrize(
+        "environment",
+        (
+            pytest.param(None, id="no-environment"),
+            pytest.param("dev", id="dev"),
+        ),
+    )
+    @pytest.mark.usefixtures("project")
+    def test_remove_nonexistent_exclude_pattern(
+        self,
+        cli_runner: MeltanoCliRunner,
+        tap: ProjectPlugin,
+        environment: str | None,
+    ) -> None:
+        environment_flag = () if environment is None else ("--environment", environment)
+        # first, reset to defaults
+        result = cli_runner.invoke(
+            cli,
+            [*environment_flag, "config", "reset", tap.name],
+            input="y\n",
+        )
+        assert_cli_runner(result)
+        # attempt to remove an exclude pattern that doesn't exist
+        result = cli_runner.invoke(
+            cli,
+            [
+                *environment_flag,
+                "select",
+                tap.name,
+                "--rm",
+                "--exclude",
+                "posts",
+                "secret",
+            ],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert isinstance(result.exception.__cause__, SelectError)
+        assert "!posts.secret" in str(result.exception)
+        assert tap.name in str(result.exception)
 
     @pytest.mark.parametrize(
         "environment",
