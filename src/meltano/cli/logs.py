@@ -116,6 +116,9 @@ def list_logs(
                         else None
                     ),
                     "trigger": job.trigger,
+                    "has_log": job_logging_service.get_job_log_path(
+                        job, make_dirs=False
+                    ).exists(),
                 }
                 for job in jobs
             ]

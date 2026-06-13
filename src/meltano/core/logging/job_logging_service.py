@@ -59,6 +59,8 @@ class JobLoggingService:  # noqa: D101
         state_id: str,
         run_id: str | UUID,
         file_name: str = "elt.log",
+        *,
+        make_dirs: bool = True,
     ) -> Path:
         """Generate an internal etl log path and name.
 
@@ -66,11 +68,12 @@ class JobLoggingService:  # noqa: D101
             state_id: The state ID for the log.
             run_id: The run ID for the log.
             file_name: The name of the log file.
+            make_dirs: Whether to create the directory if it does not exist.
 
         Returns:
             The full path to the log file.
         """
-        return self.logs_dir(state_id, str(run_id), file_name)
+        return self.logs_dir(state_id, str(run_id), file_name, make_dirs=make_dirs)
 
     @contextmanager
     def create_log(self, state_id, run_id, file_name="elt.log"):  # noqa: ANN001, ANN201
@@ -283,16 +286,19 @@ class JobLoggingService:  # noqa: D101
         """
         return session.query(Job).filter(Job.run_id == run_id).first()
 
-    def get_job_log_path(self, job: Job) -> Path:
+    def get_job_log_path(self, job: Job, *, make_dirs: bool = True) -> Path:
         """Get the log file path for a job.
 
         Args:
             job: The job to get the log path for.
+            make_dirs: Whether to create the directory if it does not exist.
 
         Returns:
             Path to the job's log file.
         """
-        return self.generate_log_name(job.job_name, str(job.run_id))
+        return self.generate_log_name(
+            job.job_name, str(job.run_id), make_dirs=make_dirs
+        )
 
     def read_job_log(self, job: Job, tail_lines: int | None = None) -> tuple[str, bool]:
         """Read the log content for a job.

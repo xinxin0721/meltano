@@ -178,6 +178,45 @@ class TestLogsShow:
         run_ids = [run["log_id"] for run in data["runs"]]
         assert str(job.run_id) in run_ids
 
+    def test_list_runs_json_has_log(
+        self,
+        session: Session,
+        cli_runner: MeltanoCliRunner,
+        job_factory: JobFactory,
+    ):
+        """Test that JSON list output includes has_log for existing and missing logs."""
+        # Job with log file on disk
+        job_with_log = job_factory.create(session, log_content="some log output")
+
+        # Job without log file (save to DB only, no file created)
+        job_no_log = Job(
+            job_name="tap-csv-target-jsonl",
+            state=State.SUCCESS,
+            started_at=datetime.now(timezone.utc),
+            ended_at=datetime.now(timezone.utc) + timedelta(seconds=10),
+        )
+        job_no_log.save(session)
+
+        with mock.patch(
+            "meltano.cli.logs.project_engine",
+            return_value=(None, lambda: session),
+        ):
+            result = cli_runner.invoke(
+                cli,
+                ["logs", "list", "--format", "json"],
+            )
+
+        assert result.exit_code == 0
+        data = json.loads(result.stdout)
+
+        runs_by_id = {run["log_id"]: run for run in data["runs"]}
+
+        present = runs_by_id[str(job_with_log.run_id)]
+        assert present["has_log"] is True
+
+        missing = runs_by_id[str(job_no_log.run_id)]
+        assert missing["has_log"] is False
+
     @pytest.mark.parametrize("tail", (5, 100, 200))
     def test_tail_option(
         self,
