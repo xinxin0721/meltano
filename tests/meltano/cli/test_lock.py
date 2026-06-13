@@ -134,4 +134,48 @@ class TestLock:
         result = cli_runner.invoke(cli, ["lock", "not-a-plugin"])
         assert result.exit_code == 1
         assert isinstance(result.exception, CliError)
-        assert "No matching plugin(s) found" in str(result.exception)
+        assert "Unknown plugin name(s): 'not-a-plugin'" in str(result.exception)
+
+    @pytest.mark.usefixtures("tap", "target")
+    def test_lock_partial_name_match(
+        self,
+        cli_runner: CliRunner,
+    ) -> None:
+        result = cli_runner.invoke(cli, ["lock", "tap-mock", "not-a-plugin"])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert "Unknown plugin name(s): 'not-a-plugin'" in str(result.exception)
+
+    @pytest.mark.usefixtures("tap", "target")
+    def test_lock_multiple_unknown_names(
+        self,
+        cli_runner: CliRunner,
+    ) -> None:
+        result = cli_runner.invoke(
+            cli,
+            ["lock", "tap-mock", "not-a-plugin", "another-fake"],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert "not-a-plugin" in str(result.exception)
+        assert "another-fake" in str(result.exception)
+
+    @pytest.mark.usefixtures("tap", "target")
+    def test_lock_plugin_type_filters_out_name(
+        self,
+        cli_runner: CliRunner,
+    ) -> None:
+        # target-mock exists but is a loader, not an extractor
+        result = cli_runner.invoke(
+            cli,
+            [
+                "lock",
+                "--plugin-type",
+                "extractor",
+                "tap-mock",
+                "target-mock",
+            ],
+        )
+        assert result.exit_code == 1
+        assert isinstance(result.exception, CliError)
+        assert "Unknown plugin name(s): 'target-mock'" in str(result.exception)

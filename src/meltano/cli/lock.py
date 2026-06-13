@@ -70,6 +70,15 @@ def lock(
 
     tracked_plugins: list[tuple[PluginRef, str | None]] = []
 
+    if plugin_name:
+        matched_names = {plugin.name for plugin in plugins}
+        unmatched_names = [name for name in plugin_name if name not in matched_names]
+        if unmatched_names:
+            tracker.track_command_event(CliEvent.aborted)
+            names_str = ", ".join(f"'{n}'" for n in unmatched_names)
+            errmsg = f"Unknown plugin name(s): {names_str}"
+            raise CliError(errmsg)
+
     if not plugins:
         tracker.track_command_event(CliEvent.aborted)
         errmsg = "No matching plugin(s) found"
